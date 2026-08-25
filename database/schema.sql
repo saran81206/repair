@@ -1,0 +1,188 @@
+-- Repair Intelligence Platform - Database Schema (PostgreSQL)
+
+-- Enable UUID extension if using PostgreSQL
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 1. USERS
+CREATE TABLE IF NOT EXISTS users (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    phone VARCHAR(50),
+    role VARCHAR(50) NOT NULL DEFAULT 'USER', -- USER, RECYCLING_AGENT, ADMIN
+    avatar_url TEXT,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. PRODUCTS
+CREATE TABLE IF NOT EXISTS products (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category VARCHAR(100) NOT NULL,
+    brand VARCHAR(100),
+    model VARCHAR(100),
+    condition VARCHAR(100) NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. PRODUCT IMAGES
+CREATE TABLE IF NOT EXISTS product_images (
+    id VARCHAR(36) PRIMARY KEY,
+    product_id VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    storage_path TEXT NOT NULL,
+    mime_type VARCHAR(50) DEFAULT 'image/jpeg',
+    file_size INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 4. AI ANALYSES
+CREATE TABLE IF NOT EXISTS ai_analyses (
+    id VARCHAR(36) PRIMARY KEY,
+    product_id VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    status VARCHAR(50) NOT NULL DEFAULT 'COMPLETED',
+    category VARCHAR(100),
+    brand VARCHAR(100),
+    model VARCHAR(100),
+    detected_issue TEXT,
+    confidence DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    analysis_json JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. RECOMMENDATIONS
+CREATE TABLE IF NOT EXISTS recommendations (
+    id VARCHAR(36) PRIMARY KEY,
+    product_id VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    action VARCHAR(50) NOT NULL DEFAULT 'RECYCLE', -- RECYCLE
+    priority INTEGER DEFAULT 1,
+    reason TEXT NOT NULL,
+    estimated_complexity VARCHAR(50) DEFAULT 'LOW',
+    predicted_points INTEGER DEFAULT 50,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. PARTNERS
+CREATE TABLE IF NOT EXISTS partners (
+    id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type VARCHAR(50) NOT NULL DEFAULT 'RECYCLING', -- RECYCLING
+    business_name VARCHAR(255) NOT NULL,
+    description TEXT,
+    phone VARCHAR(50),
+    email VARCHAR(255),
+    address TEXT NOT NULL,
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    service_categories JSONB,
+    verified BOOLEAN DEFAULT FALSE,
+    rating DOUBLE PRECISION DEFAULT 4.5,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. SERVICE REQUESTS
+CREATE TABLE IF NOT EXISTS service_requests (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    partner_id VARCHAR(36) NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+    request_type VARCHAR(50) NOT NULL DEFAULT 'RECYCLE', -- RECYCLE
+    description TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+    scheduled_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. REQUEST EVENTS
+CREATE TABLE IF NOT EXISTS request_events (
+    id VARCHAR(36) PRIMARY KEY,
+    request_id VARCHAR(36) NOT NULL REFERENCES service_requests(id) ON DELETE CASCADE,
+    actor_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(50) NOT NULL,
+    note TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 9. VERIFICATIONS
+CREATE TABLE IF NOT EXISTS verifications (
+    id VARCHAR(36) PRIMARY KEY,
+    request_id VARCHAR(36) NOT NULL REFERENCES service_requests(id) ON DELETE CASCADE,
+    method VARCHAR(20) NOT NULL DEFAULT 'OTP', -- OTP, QR
+    code_hash VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    verified_at TIMESTAMP WITH TIME ZONE,
+    attempts INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 10. ECO TRANSACTIONS
+CREATE TABLE IF NOT EXISTS eco_transactions (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request_id VARCHAR(36) REFERENCES service_requests(id) ON DELETE SET NULL,
+    points INTEGER NOT NULL,
+    transaction_type VARCHAR(50) NOT NULL, -- EARNED_REPAIR, EARNED_REUSE, EARNED_RECYCLE, REDEEMED
+    reason TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 11. REWARDS
+CREATE TABLE IF NOT EXISTS rewards (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    points_required INTEGER NOT NULL,
+    image_url TEXT,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 12. REDEMPTIONS
+CREATE TABLE IF NOT EXISTS redemptions (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reward_id VARCHAR(36) NOT NULL REFERENCES rewards(id) ON DELETE CASCADE,
+    points INTEGER NOT NULL,
+    status VARCHAR(50) DEFAULT 'COMPLETED',
+    redeemed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 13. NOTIFICATIONS
+CREATE TABLE IF NOT EXISTS notifications (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    read_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14. ADMIN AUDIT LOGS
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id VARCHAR(36) PRIMARY KEY,
+    admin_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(50) NOT NULL,
+    entity_id VARCHAR(36),
+    metadata JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- INDEXES
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_products_user_id ON products(user_id);
+CREATE INDEX IF NOT EXISTS idx_partners_location ON partners(latitude, longitude);
+CREATE INDEX IF NOT EXISTS idx_service_requests_user ON service_requests(user_id);
+CREATE INDEX IF NOT EXISTS idx_service_requests_partner ON service_requests(partner_id);
+CREATE INDEX IF NOT EXISTS idx_service_requests_status ON service_requests(status);
+CREATE INDEX IF NOT EXISTS idx_eco_transactions_user ON eco_transactions(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
